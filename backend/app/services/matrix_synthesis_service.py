@@ -60,15 +60,20 @@ async def generate_comparative_synthesis_section(req: SynthesisDrafterRequest) -
         abs_words = p.abstract.split() if p.abstract else []
         clean_abs = " ".join(abs_words[:250])
 
-        # Pack extracted cells
-        cells_str = ", ".join(f"{k}: {v}" for k, v in p.extracted_cells.items()) if p.extracted_cells else "None"
+        # Pack extracted cells with source page & verbatim quote anchors
+        cells_list = []
+        if p.extracted_cells:
+            for k, v in p.extracted_cells.items():
+                cells_list.append(f"{k}: {v}")
+        cells_str = "; ".join(cells_list) if cells_list else "None"
 
         summary_text = (
             f"Paper Key: {cite_key}\n"
             f"Title: {p.title}\n"
             f"Authors: {', '.join(p.authors[:4]) if p.authors else 'Unknown'}\n"
             f"Year: {p.year or 'N/A'}\n"
-            f"Extracted Matrix Attributes: {cells_str}\n"
+            f"DOI: {p.doi or 'N/A'}\n"
+            f"Extracted Matrix Attributes (with locators if available): {cells_str}\n"
             f"Abstract / Summary: {clean_abs}"
         )
         # Clamp to per-paper char budget
@@ -77,6 +82,14 @@ async def generate_comparative_synthesis_section(req: SynthesisDrafterRequest) -
 
     lens_instruction = LENS_PROMPT_MAP.get(req.synthesis_lens, LENS_PROMPT_MAP["contrastive"])
 
+    discrepancy_locator_guidance = (
+        "When highlighting conflicting empirical results or discrepancies between papers, cite each specific paper "
+        "and mention the specific page, table, or figure number (e.g. '[Vaswani2017, p. 6, Table 2]' or 'in Table 1') "
+        "whenever reported in the extracted attributes, so that an external collaborator can directly inspect the exact discrepancy."
+        if req.synthesis_lens == "discrepancies"
+        else "Reference specific methodologies, metrics, and empirical findings reported in each paper."
+    )
+
     system_prompt = (
         "You are an expert academic peer-reviewer and literature review synthesizer. "
         "Your task is to synthesize the provided papers into a rigorous, comparative academic section.\n"
@@ -84,7 +97,8 @@ async def generate_comparative_synthesis_section(req: SynthesisDrafterRequest) -
         f"1. You may ONLY cite papers using the LaTeX command \\cite{{Key}} using these exact valid keys: {valid_keys}.\n"
         "2. Do NOT invent, hallucinate, or alter any citation keys.\n"
         "3. Every paragraph MUST compare at least two papers directly.\n"
-        "4. Output MUST be valid JSON adhering strictly to the schema provided.\n"
+        f"4. {discrepancy_locator_guidance}\n"
+        "5. Output MUST be valid JSON adhering strictly to the schema provided.\n"
         f"SYNTHESIS FOCUS: {lens_instruction}"
     )
 

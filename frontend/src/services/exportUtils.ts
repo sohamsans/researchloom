@@ -1,24 +1,56 @@
 import * as XLSX from 'xlsx';
 import { ReviewPaper } from '../types';
 
+/**
+ * Format a public web anchor URL with standard PDF fragment open parameters (e.g. #page=N)
+ * or fallback to canonical DOI link so external collaborators on different machines
+ * can directly jump to the exact source page.
+ */
+export function formatPublicPaperLink(paper: { doi_link?: string; doi?: string; id?: string }, page?: number | null): string {
+  const doi = (paper as any).doi || (paper.doi_link ? paper.doi_link.replace(/^https?:\/\/doi\.org\//, '') : '');
+  const rawId = paper.id || '';
+
+  // 1. ArXiv Paper: direct public PDF with #page=N
+  const arxivMatch = rawId.match(/(\d{4}\.\d{4,5}(?:v\d+)?)/) || (doi && doi.match(/10\.48550\/arxiv\.(\d{4}\.\d{4,5}(?:v\d+)?)/i));
+  if (arxivMatch) {
+    const arxivCode = arxivMatch[1];
+    return page ? `https://arxiv.org/pdf/${arxivCode}.pdf#page=${page}` : `https://arxiv.org/abs/${arxivCode}`;
+  }
+
+  // 2. OpenAlex or DOI
+  if (doi) {
+    return `https://doi.org/${doi}`;
+  }
+
+  // 3. Fallback to existing doi_link or OpenAlex URL
+  if (paper.doi_link && paper.doi_link.startsWith('http')) {
+    return paper.doi_link;
+  }
+
+  return rawId ? `https://openalex.org/${rawId.replace(/^https?:\/\/openalex\.org\//, '')}` : 'N/A';
+}
+
 export function formatPapersForExport(papers: ReviewPaper[]) {
-  return papers.map((p, index) => ({
-    '#': index + 1,
-    'Title': p.title,
-    'Year': p.year || 'N/A',
-    'Authors': p.authors.join(', '),
-    'Venue / Journal': p.venue || 'N/A',
-    'Relevance Score (1-5)': p.relevance_score,
-    'Triage Rationale': p.triage_rationale,
-    'Core Problem': p.core_problem,
-    'Methodology': p.methodology,
-    'Key Findings': p.key_findings,
-    'Research Gaps': p.research_gaps,
-    'Critical Remarks': p.critical_remarks,
-    'Open Access Full-Text': p.pdf_downloaded ? 'Yes (Analyzed)' : 'No (Abstract Fallback)',
-    'DOI / URL': p.doi_link,
-    'Source': p.source,
-  }));
+  return papers.map((p, index) => {
+    const publicUrl = formatPublicPaperLink(p);
+    return {
+      '#': index + 1,
+      'Title': p.title,
+      'Year': p.year || 'N/A',
+      'Authors': p.authors.join(', '),
+      'Venue / Journal': p.venue || 'N/A',
+      'Relevance Score (1-5)': p.relevance_score,
+      'Triage Rationale': p.triage_rationale,
+      'Core Problem': p.core_problem,
+      'Methodology': p.methodology,
+      'Key Findings': p.key_findings,
+      'Research Gaps': p.research_gaps,
+      'Critical Remarks': p.critical_remarks,
+      'Evidence Provenance': p.pdf_downloaded ? 'Full-Text PDF Analyzed' : 'Abstract Fallback',
+      'Collaborator Public Link': publicUrl,
+      'Source': p.source,
+    };
+  });
 }
 
 export function exportToExcel(papers: ReviewPaper[], topic: string) {
@@ -39,8 +71,8 @@ export function exportToExcel(papers: ReviewPaper[], topic: string) {
     { wch: 40 },  // Key Findings
     { wch: 35 },  // Research Gaps
     { wch: 35 },  // Critical Remarks
-    { wch: 20 },  // Open Access
-    { wch: 35 },  // DOI
+    { wch: 22 },  // Evidence Provenance
+    { wch: 40 },  // Collaborator Public Link
     { wch: 12 },  // Source
   ];
   worksheet['!cols'] = colWidths;

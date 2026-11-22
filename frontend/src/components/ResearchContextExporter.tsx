@@ -49,14 +49,28 @@ ${
 ## 2. Peer-Reviewed Grounded Papers (${synthesizedPapers.length} Verified Works)
 ${synthesizedPapers
   .map(
-    (p, idx) => `### [${idx + 1}] ${p.title} (${p.year || 2024})
+    (p, idx) => {
+      const doi = (p as any).doi || (p.doi_link ? p.doi_link.replace(/^https?:\/\/doi\.org\//, '') : '');
+      const rawId = p.id || '';
+      let publicLink = p.doi_link || 'N/A';
+      const arxivMatch = rawId.match(/(\d{4}\.\d{4,5}(?:v\d+)?)/) || (doi && doi.match(/10\.48550\/arxiv\.(\d{4}\.\d{4,5}(?:v\d+)?)/i));
+      if (arxivMatch) {
+        publicLink = `https://arxiv.org/abs/${arxivMatch[1]}`;
+      } else if (doi) {
+        publicLink = `https://doi.org/${doi}`;
+      }
+
+      return `### [${idx + 1}] ${p.title} (${p.year || 2024})
 - **Authors:** ${Array.isArray(p.authors) ? p.authors.join(', ') : 'Research Group'}
-- **DOI / Link:** ${(p as any).doi ? `https://doi.org/${(p as any).doi}` : p.doi_link || 'N/A'}
+- **Collaborator Public Link:** ${publicLink}
+- **Source Title Anchor:** "${p.title}"
+- **Evidence Provenance:** ${p.pdf_downloaded ? 'Full-Text PDF Analyzed (Local Vault Verified)' : 'Abstract Fallback'}
 - **Core Problem:** ${p.core_problem || 'Not specified'}
 - **Methodology:** ${p.methodology || 'Not specified'}
 - **Key Findings:** ${p.key_findings || 'Not specified'}
 - **Research Gaps Identified:** ${p.research_gaps || 'None flagged'}
-`
+`;
+    }
   )
   .join('\n')}
 

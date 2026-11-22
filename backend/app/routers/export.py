@@ -13,6 +13,18 @@ async def export_to_excel(papers: List[ReviewPaper]):
     try:
         data = []
         for p in papers:
+            # Format collaborator public link
+            doi = p.doi_link.replace("https://doi.org/", "") if p.doi_link and "doi.org/" in p.doi_link else ""
+            raw_id = p.id or ""
+            public_link = p.doi_link or "N/A"
+            if "arxiv" in raw_id.lower() or (doi and "arxiv" in doi.lower()):
+                import re
+                m = re.search(r"(\d{4}\.\d{4,5}(?:v\d+)?)", raw_id or doi)
+                if m:
+                    public_link = f"https://arxiv.org/abs/{m.group(1)}"
+            elif doi:
+                public_link = f"https://doi.org/{doi}"
+
             data.append({
                 "Title": p.title,
                 "Year": p.year or "N/A",
@@ -25,8 +37,8 @@ async def export_to_excel(papers: List[ReviewPaper]):
                 "Key Findings": p.key_findings,
                 "Research Gaps": p.research_gaps,
                 "Critical Remarks": p.critical_remarks,
-                "DOI / Link": p.doi_link,
-                "Open Access PDF": "Yes" if p.pdf_downloaded else "No",
+                "Evidence Provenance": "Full-Text PDF Analyzed" if p.pdf_downloaded else "Abstract Fallback",
+                "Collaborator Public Link": public_link,
                 "Source": p.source
             })
 

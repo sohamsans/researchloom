@@ -284,14 +284,35 @@ export const EvidenceMatrixStudio: React.FC<EvidenceMatrixStudioProps> = ({
   // Export Matrix to Excel
   const handleExportExcel = () => {
     const dataRows = allPapers.map((p) => {
+      const doi = p.doi || '';
+      const rawId = p.id || '';
+      let publicLink = doi ? `https://doi.org/${doi}` : 'N/A';
+      const arxivMatch = rawId.match(/(\d{4}\.\d{4,5}(?:v\d+)?)/) || doi.match(/10\.48550\/arxiv\.(\d{4}\.\d{4,5}(?:v\d+)?)/i);
+      if (arxivMatch) {
+        publicLink = `https://arxiv.org/abs/${arxivMatch[1]}`;
+      }
+
       const row: Record<string, string> = {
         'Paper Title': p.title,
         'Year': String(p.year || ''),
-        'DOI': p.doi || ''
+        'DOI': doi,
+        'Collaborator Public Link': publicLink
       };
+
       columns.forEach((c) => {
         const cellData = cells[`${p.id}_${c.id}`];
-        row[c.column_name] = cellData ? cellData.value : 'Not extracted';
+        if (cellData) {
+          let cellText = cellData.value || 'Not reported';
+          if (cellData.source_page) {
+            cellText += ` [Page ${cellData.source_page}]`;
+          }
+          if (cellData.source_sentence) {
+            cellText += ` (Quote: "${cellData.source_sentence.slice(0, 100)}...")`;
+          }
+          row[c.column_name] = cellText;
+        } else {
+          row[c.column_name] = 'Not extracted';
+        }
       });
       return row;
     });
